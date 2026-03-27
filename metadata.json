@@ -1,0 +1,7 @@
+{
+  "name": "FocusFlow AI",
+  "description": "An intelligent productivity companion that transforms chaotic task lists into structured deep-work sessions using Gemini AI. Features include AI prioritization, a minimalist focus timer, and automated daily retrospectives.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}

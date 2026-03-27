@@ -1,0 +1,161 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (UID)
+    // Fields:
+    //   - uid: string (required) - The unique ID of the user.
+    //   - email: string (required, email format) - The user's email address.
+    //   - displayName: string (optional) - The user's display name.
+    //   - photoURL: string (optional, uri format) - The user's profile photo URL.
+    //   - dailyGoalMinutes: number (required) - The user's daily focus goal in minutes.
+    //   - onboardingCompleted: boolean (required) - Whether the user has completed onboarding.
+    //
+    // Collection: tasks
+    // Document ID: taskId
+    // Fields:
+    //   - id: string (required) - The unique ID of the task.
+    //   - title: string (required, size < 200) - The title of the task.
+    //   - description: string (optional, size < 1000) - A detailed description.
+    //   - priority: string (required, enum: low, medium, high, critical)
+    //   - status: string (required, enum: todo, in_progress, done)
+    //   - dueDate: string (optional, date-time format)
+    //   - createdAt: string (required, date-time format)
+    //   - completedAt: string (optional, date-time format)
+    //   - estimatedTime: number (optional, positive)
+    //   - actualTime: number (optional, positive)
+    //   - tags: list (optional, size < 10, each < 30)
+    //   - userId: string (required) - The ID of the user who owns this task.
+    //
+    // Collection: sessions
+    // Document ID: sessionId
+    // Fields:
+    //   - id: string (required) - The unique ID of the session.
+    //   - startTime: string (required, date-time format)
+    //   - endTime: string (optional, date-time format)
+    //   - duration: number (required, positive) - The duration in minutes.
+    //   - taskId: string (optional) - The ID of the task associated.
+    //   - userId: string (required) - The ID of the user who performed this session.
+    //   - notes: string (optional, size < 500)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    function isRequestOwner() {
+      return isAuthenticated() && request.auth.uid == request.resource.data.userId;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "rubiojosecarlos467@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'email', 'dailyGoalMinutes', 'onboardingCompleted']) &&
+             hasOnlyAllowedFields(['uid', 'email', 'displayName', 'photoURL', 'dailyGoalMinutes', 'onboardingCompleted', 'role']) &&
+             data.uid == request.auth.uid &&
+             isValidEmail(data.email) &&
+             data.dailyGoalMinutes is int && data.dailyGoalMinutes >= 0 &&
+             data.onboardingCompleted is bool;
+    }
+
+    function isValidTask(data) {
+      return hasRequiredFields(['id', 'title', 'priority', 'status', 'createdAt', 'userId']) &&
+             hasOnlyAllowedFields(['id', 'title', 'description', 'priority', 'status', 'dueDate', 'createdAt', 'completedAt', 'estimatedTime', 'actualTime', 'tags', 'userId']) &&
+             data.userId == request.auth.uid &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
+             (!('description' in data) || (data.description is string && data.description.size() < 1000)) &&
+             data.priority in ['low', 'medium', 'high', 'critical'] &&
+             data.status in ['todo', 'in_progress', 'done'] &&
+             isValidDateString(data.createdAt) &&
+             (!('dueDate' in data) || isValidDateString(data.dueDate)) &&
+             (!('completedAt' in data) || isValidDateString(data.completedAt)) &&
+             (!('estimatedTime' in data) || (data.estimatedTime is int && data.estimatedTime >= 0)) &&
+             (!('actualTime' in data) || (data.actualTime is int && data.actualTime >= 0)) &&
+             (!('tags' in data) || (data.tags is list && data.tags.size() < 10));
+    }
+
+    function isValidSession(data) {
+      return hasRequiredFields(['id', 'startTime', 'duration', 'userId']) &&
+             hasOnlyAllowedFields(['id', 'startTime', 'endTime', 'duration', 'taskId', 'userId', 'notes']) &&
+             data.userId == request.auth.uid &&
+             isValidDateString(data.startTime) &&
+             (!('endTime' in data) || isValidDateString(data.endTime)) &&
+             data.duration is int && data.duration >= 0 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() < 500));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && 
+                      (request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /tasks/{taskId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isRequestOwner() && isValidTask(request.resource.data);
+      allow update: if isDocOwner() && isValidTask(request.resource.data) && 
+                      request.resource.data.userId == resource.data.userId;
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /sessions/{sessionId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isRequestOwner() && isValidSession(request.resource.data);
+      allow update: if isDocOwner() && isValidSession(request.resource.data) && 
+                      request.resource.data.userId == resource.data.userId;
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

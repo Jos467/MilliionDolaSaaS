@@ -1,0 +1,67 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user-specific settings and profile information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique ID of the user." },
+        "email": { "type": "string", "format": "email", "description": "The user's email address." },
+        "displayName": { "type": "string", "description": "The user's display name." },
+        "photoURL": { "type": "string", "format": "uri", "description": "The user's profile photo URL." },
+        "dailyGoalMinutes": { "type": "integer", "description": "The user's daily focus goal in minutes." },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether the user has completed onboarding." }
+      },
+      "required": ["uid", "email", "dailyGoalMinutes", "onboardingCompleted"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Represents a single task or to-do item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique ID of the task." },
+        "title": { "type": "string", "description": "The title of the task." },
+        "description": { "type": "string", "description": "A detailed description of the task." },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "critical"], "description": "The priority level of the task." },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "done"], "description": "The current status of the task." },
+        "dueDate": { "type": "string", "format": "date-time", "description": "The deadline for the task." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the task was created." },
+        "completedAt": { "type": "string", "format": "date-time", "description": "When the task was completed." },
+        "estimatedTime": { "type": "integer", "description": "Estimated time to complete in minutes." },
+        "actualTime": { "type": "integer", "description": "Actual time spent in minutes." },
+        "tags": { "type": "array", "items": { "type": "string" }, "description": "Tags associated with the task." },
+        "userId": { "type": "string", "description": "The ID of the user who owns this task." }
+      },
+      "required": ["id", "title", "priority", "status", "createdAt", "userId"]
+    },
+    "FocusSession": {
+      "title": "Focus Session",
+      "description": "Represents a single deep-work or focus session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique ID of the session." },
+        "startTime": { "type": "string", "format": "date-time", "description": "When the session started." },
+        "endTime": { "type": "string", "format": "date-time", "description": "When the session ended." },
+        "duration": { "type": "integer", "description": "The duration of the session in minutes." },
+        "taskId": { "type": "string", "description": "The ID of the task associated with this session." },
+        "userId": { "type": "string", "description": "The ID of the user who performed this session." },
+        "notes": { "type": "string", "description": "Optional notes for the session." }
+      },
+      "required": ["id", "startTime", "duration", "userId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile documents."
+    },
+    "/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Task documents."
+    },
+    "/sessions/{sessionId}": {
+      "schema": "FocusSession",
+      "description": "Focus session documents."
+    }
+  }
+}
